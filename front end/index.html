@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>DNA Mutation Finder</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #d0e7ff, #ffffff);
+        }
+
+        /* Main tool container */
+        .tool-box {
+            width: 95%;
+            max-width: 1200px;
+            height: 90vh;
+            background: #f3f6f9;
+            border-radius: 15px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.2);
+            padding: 25px;
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 36px;
+            color: #1a2a48;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+
+        /* Left column: inputs and results */
+        .left-column {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            overflow-y: auto;
+        }
+
+        /* Right column: explanation */
+        .right-column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 12px;
+            overflow-y: auto;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border-radius: 8px;
+            border: 1px solid #90a4ae;
+            resize: none;
+            height: 60px;
+            color: #1a2a48;
+            background: #ffffff;
+        }
+
+        button {
+            padding: 12px;
+            font-size: 18px;
+            background-color: #1565c0;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #0d47a1;
+        }
+
+        .card {
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 6px 15px rgba(0,0,0,0.1);
+        }
+
+        .card h2 {
+            font-size: 20px;
+            color: #1a2a48;
+            margin-bottom: 10px;
+        }
+
+        .card pre {
+            font-size: 16px;
+            background: #e8f0fe;
+            padding: 10px;
+            border-radius: 6px;
+            overflow-x: auto;
+            color: #1a2a48;
+        }
+
+        .mutations-list {
+            list-style: none;
+            padding-left: 0;
+        }
+
+        .mutations-list li {
+            margin-bottom: 5px;
+            font-size: 16px;
+            color: #1a2a48;
+        }
+
+        .gc-bar-container {
+            width: 100%;
+            background: #cfd8dc;
+            border-radius: 10px;
+            height: 30px;
+            overflow: hidden;
+        }
+
+        .gc-bar {
+            height: 100%;
+            width: 0;
+            background: linear-gradient(90deg, #1e88e5, #43a047);
+            text-align: center;
+            color: white;
+            font-weight: bold;
+            line-height: 30px;
+            transition: width 1s;
+        }
+
+        .description-box {
+            font-size: 16px;
+            line-height: 1.5;
+            color: #1a2a48;
+        }
+
+        .highlight {
+            color: #d32f2f;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="tool-box">
+        <!-- Left Column -->
+        <div class="left-column">
+            <h1>DNA Mutation Finder</h1>
+
+            <div class="card input-section">
+                <textarea id="wild" placeholder="Enter wild-type DNA sequence"></textarea>
+                <textarea id="mutant" placeholder="Enter mutant DNA sequence"></textarea>
+                <button onclick="analyzeMutation()">Analyze Mutation</button>
+            </div>
+
+            <div class="card" id="gcCard">
+                <h2>GC Content</h2>
+                <div class="gc-bar-container">
+                    <div class="gc-bar" id="gcBar">0%</div>
+                </div>
+            </div>
+
+            <div class="card" id="alignmentCard">
+                <h2>Aligned Sequences</h2>
+                <pre id="alignedSequences"></pre>
+            </div>
+
+            <div class="card" id="mutationCard">
+                <h2>Mutations</h2>
+                <ul class="mutations-list" id="mutationList"></ul>
+            </div>
+
+            <div class="card" id="predictionCard">
+                <h2>Prediction</h2>
+                <pre id="predictionText"></pre>
+            </div>
+        </div>
+
+        <!-- Right Column: Explanation -->
+        <div class="right-column" id="explanationColumn">
+            <h2>Explanation</h2>
+            <div class="description-box" id="fullDescription">
+                <!-- Filled dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function analyzeMutation() {
+            const wild = document.getElementById('wild').value.trim();
+            const mutant = document.getElementById('mutant').value.trim();
+
+            if (!wild || !mutant) {
+                alert("Please enter both sequences!");
+                return;
+            }
+
+            const response = await fetch("http://127.0.0.1:5000/analyze", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ wild, mutant })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                alert("Error: " + data.error);
+                return;
+            }
+
+            // GC Bar
+            const gcBar = document.getElementById('gcBar');
+            gcBar.style.width = `${data.gc_content}%`;
+            gcBar.textContent = `${data.gc_content}%`;
+
+            // Highlight mutations in sequences
+            const highlightSequence = (wt, mt) => {
+                let wtHighlighted = '';
+                let mtHighlighted = '';
+                for(let i=0;i<wt.length;i++){
+                    if(wt[i] !== mt[i]){
+                        wtHighlighted += `<span class="highlight">${wt[i]}</span>`;
+                        mtHighlighted += `<span class="highlight">${mt[i]}</span>`;
+                    } else {
+                        wtHighlighted += wt[i];
+                        mtHighlighted += mt[i];
+                    }
+                }
+                return { wtHighlighted, mtHighlighted };
+            }
+
+            const highlighted = highlightSequence(data.aligned_wild, data.aligned_mutant);
+            document.getElementById('alignedSequences').innerHTML =
+                `Wild:   ${highlighted.wtHighlighted}\nMutant: ${highlighted.mtHighlighted}`;
+
+            // Mutations list
+            const mutationList = document.getElementById('mutationList');
+            mutationList.innerHTML = '';
+            if(data.mutations.length === 0){
+                mutationList.innerHTML = '<li>No mutations found.</li>';
+            } else {
+                data.mutations.forEach(m => {
+                    const li = document.createElement('li');
+                    li.textContent = `Position ${m.position}: ${m.from} → ${m.to} (${m.type})`;
+                    mutationList.appendChild(li);
+                });
+            }
+
+            // Prediction
+            document.getElementById('predictionText').textContent =
+                `Type: ${data.prediction}`;
+
+            // Explanation on right column
+            document.getElementById('fullDescription').innerHTML =
+                `<strong>Mutation Type:</strong> ${data.prediction}<br>` +
+                `<strong>Description:</strong> ${data.description.what}<br>` +
+                `<strong>Reason:</strong> ${data.description.why}<br>` +
+                `<strong>Impact:</strong> ${data.description.impact}<br>` +
+                `<strong>GC Content:</strong> ${data.gc_content}% - This affects mutation likelihood and DNA stability.`;
+        }
+    </script>
+</body>
+</html>
